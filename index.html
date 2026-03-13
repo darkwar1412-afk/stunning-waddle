@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Escáner Veloz ⚡</title>
+    <script src="https://unpkg.com/@zxing/library@latest"></script>
+    <style>
+        :root { --primary: #2c3e50; --success: #27ae60; --error: #e74c3c; }
+        body { font-family: system-ui, sans-serif; background: #f0f2f5; margin: 0; padding: 0; }
+        
+        /* Contenedor de la cámara */
+        #scanner-container { width: 100%; height: 300px; background: #000; position: relative; overflow: hidden; }
+        #video { width: 100%; height: 100%; object-fit: cover; }
+        .laser { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: red; box-shadow: 0 0 8px red; animation: scan 2s infinite; }
+        @keyframes scan { 0%, 100% { top: 20%; } 50% { top: 80%; } }
+
+        .content { padding: 20px; }
+        .app-card { background: white; margin: -20px 15px 15px; border-radius: 20px; position: relative; box-shadow: 0 5px 15px rgba(0,0,0,0.1); padding: 20px; }
+        
+        .btn { border: none; width: 100%; padding: 15px; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+        .btn-start { background: var(--success); color: white; }
+        
+        .form-box { background: #f8f9fa; padding: 15px; border-radius: 15px; display: none; border: 1px solid #ddd; margin-top: 10px; }
+        input { width: 100%; padding: 12px; margin: 5px 0 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
+        
+        .product-item { background: white; border: 1px solid #eee; padding: 15px; border-radius: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .vence-pronto { border-left: 8px solid var(--error); background: #fff5f5; }
+        .btn-del { background: #eee; border: none; padding: 8px 12px; border-radius: 8px; color: #c0392b; }
+    </style>
+</head>
+<body>
+
+<div id="scanner-container">
+    <video id="video"></video>
+    <div class="laser"></div>
+</div>
+
+<div class="app-card">
+    <button id="startButton" class="btn btn-start">▶️ INICIAR ESCÁNER</button>
+    <div id="status" style="text-align:center; font-size:14px; color:#666; margin-bottom: 10px;">Cámara apagada</div>
+
+    <div id="formGuardar" class="form-box">
+        <label><b>🔢 Código:</b></label>
+        <input type="text" id="prodNombre">
+        <label><b>📅 Vencimiento:</b></label>
+        <input type="date" id="prodFecha">
+        <button class="btn" style="background:var(--primary); color:white" onclick="guardar()">💾 GUARDAR</button>
+    </div>
+</div>
+
+<div class="content">
+    <div id="listaItems"></div>
+</div>
+
+<script>
+    const codeReader = new ZXing.BrowserMultiFormatReader();
+    let selectedDeviceId;
+
+    window.onload = () => { autoLimpiar(); mostrar(); };
+
+    document.getElementById('startButton').addEventListener('click', () => {
+        document.getElementById('status').innerText = "Buscando código en vivo...";
+        
+        codeReader.decodeFromVideoDevice(null, 'video', (result, err) => {
+            if (result) {
+                console.log(result.text);
+                document.getElementById('prodNombre').value = result.text;
+                document.getElementById('formGuardar').style.display = "block";
+                document.getElementById('status').innerText = "✅ ¡Código detectado!";
+                
+                // Vibración corta al detectar (solo Android)
+                if(navigator.vibrate) navigator.vibrate(100);
+            }
+        });
+    });
+
+    function guardar() {
+        const nombre = document.getElementById('prodNombre').value;
+        const fecha = document.getElementById('prodFecha').value;
+        if(!nombre || !fecha) return alert("Faltan datos");
+
+        const productos = JSON.parse(localStorage.getItem('mis_productos') || "[]");
+        productos.push({ id: Date.now(), nombre, fecha });
+        localStorage.setItem('mis_productos', JSON.stringify(productos));
+        
+        document.getElementById('formGuardar').style.display = "none";
+        document.getElementById('status').innerText = "Esperando siguiente código...";
+        mostrar();
+    }
+
+    function autoLimpiar() {
+        let p = JSON.parse(localStorage.getItem('mis_productos') || "[]");
+        const hoy = new Date(); hoy.setHours(0,0,0,0);
+        const vigentes = p.filter(x => new Date(x.fecha + "T00:00:00") >= hoy);
+        localStorage.setItem('mis_productos', JSON.stringify(vigentes));
+    }
+
+    function mostrar() {
+        const lista = document.getElementById('listaItems');
+        const productos = JSON.parse(localStorage.getItem('mis_productos') || "[]");
+        lista.innerHTML = "";
+
+        productos.sort((a,b) => new Date(a.fecha) - new Date(b.fecha)).forEach(p => {
+            const hoy = new Date(); hoy.setHours(0,0,0,0);
+            const limite = new Date(); limite.setDate(hoy.getDate() + 3);
+            const alerta = new Date(p.fecha + "T00:00:00") <= limite;
+
+            lista.innerHTML += `
+                <div class="product-item ${alerta ? 'vence-pronto' : ''}">
+                    <div><b>Cód: ${p.nombre}</b><br><small>Vence: ${p.fecha}</small></div>
+                    <button class="btn-del" onclick="borrar(${p.id})">🗑️</button>
+                </div>`;
+        });
+    }
+
+    function borrar(id) {
+        let p = JSON.parse(localStorage.getItem('mis_productos') || "[]");
+        localStorage.setItem('mis_productos', JSON.stringify(p.filter(x => x.id !== id)));
+        mostrar();
+    }
+</script>
+</body>
+</html>
